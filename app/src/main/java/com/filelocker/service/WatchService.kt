@@ -1,0 +1,86 @@
+package com.filelocker.service
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.filelocker.core.Prefs
+import com.filelocker.core.Tracker
+import com.filelocker.ui.MainActivity
+import kotlinx.coroutines.*
+
+class WatchService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+    private var total = 0
+
+    companion object {
+        private const val CH = "watch"
+        private const val ID = 1
+
+        fun start(c: Context) = ContextCompat.startForegroundService(c, Intent(c, WatchService::class.java))
+        fun stop(c: Context) { c.stopService(Intent(c, WatchService::class.java)) }
+    }
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "文件监控", NotificationManager.IMPORTANCE_LOW))
+        ServiceCompat.startForeground(
+            this, ID, notification("监控中…"), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        )
+        if (job?.isActive != true) {
+            job = scope.launch {
+                val tracker = Tracker(applicationContext)
+                while (isActive) {
+                    try {
+                        val n = tracker.scanAll()
+                        total += n
+                        if (n > 0) nm.notify(ID, notification("已记录 $total 条变化 (最新 +$n)"))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) { /* keep monitoring */ }
+                    delay(Prefs.intervalSec(applicationContext) * 1000L)
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun notification(text: String): Notification {
+        val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CH)
+            .setSmallIcon(android.R.drawable.ic_menu_save)
+            .setContentTitle("FileLocker")
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+}
+
+class BootReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action == Intent.ACTION_BOOT_COMPLETED && Prefs.monitoring(c)) WatchService.start(c)
+    }
+}
+
+class ScanWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
+    override suspend fun doWork(): Result {
+        try { Tracker(applicationContext).scanAll() } catch (_: Exception) { }
+        return Result.success()
+    }
+}
