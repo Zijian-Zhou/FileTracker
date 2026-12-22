@@ -61,6 +61,7 @@ abstract class TrackDao {
     @Query("SELECT * FROM Folder WHERE id = :id") abstract suspend fun folder(id: Long): Folder?
 
     @Query("SELECT * FROM FileState WHERE folderId = :id") abstract suspend fun states(id: Long): List<FileState>
+    @Query("SELECT * FROM FileState WHERE folderId = :id AND rel = :rel") abstract suspend fun state(id: Long, rel: String): FileState?
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertStates(l: List<FileState>)
     @Query("DELETE FROM FileState WHERE id IN (:ids)") abstract suspend fun deleteStates(ids: List<Long>)
     @Insert abstract suspend fun insertEvents(l: List<ChangeEvent>)
@@ -81,6 +82,13 @@ abstract class TrackDao {
         deleteIds.chunked(500).forEach { deleteStates(it) }
         events.chunked(300).forEach { insertEvents(it) }
         updateFolder(folder)
+    }
+
+    @Transaction
+    open suspend fun commitRt(upserts: List<FileState>, deleteIds: List<Long>, events: List<ChangeEvent>) {
+        if (upserts.isNotEmpty()) upsertStates(upserts)
+        if (deleteIds.isNotEmpty()) deleteStates(deleteIds)
+        if (events.isNotEmpty()) insertEvents(events)
     }
 
     @Transaction

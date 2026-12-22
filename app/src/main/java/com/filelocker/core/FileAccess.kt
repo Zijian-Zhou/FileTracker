@@ -17,6 +17,8 @@ interface FileAccess {
     fun scan(root: String): List<Entry>
     fun openRead(path: String): InputStream
     fun openWrite(path: String): OutputStream
+    /** Remove a temporary stash copy (best effort). */
+    fun deleteTemp(path: String)
 }
 
 /** Direct java.io access with the app's own permissions. */
@@ -33,6 +35,8 @@ object LocalAccess : FileAccess {
         File(path).parentFile?.mkdirs()
         return FileOutputStream(path)
     }
+
+    override fun deleteTemp(path: String) { File(path).delete() }
 }
 
 /** Access through the Shizuku user service (runs as shell or root). */
@@ -55,5 +59,9 @@ class ShizukuAccess(private val svc: IFileService) : FileAccess {
         BufferedOutputStream(ParcelFileDescriptor.AutoCloseOutputStream(svc.openWrite(path)))
     } catch (e: android.os.RemoteException) {
         throw IOException("Shizuku 服务异常: ${e.message}", e)
+    }
+
+    override fun deleteTemp(path: String) {
+        try { svc.deleteStash(path) } catch (_: Exception) { }
     }
 }

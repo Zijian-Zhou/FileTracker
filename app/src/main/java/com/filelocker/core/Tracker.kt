@@ -14,6 +14,7 @@ import java.util.UUID
 class Tracker(context: Context) {
     private val ctx = context.applicationContext
     private val dao = Db.get(ctx).dao()
+    private val pending = HashSet<String>() // created empty, content not yet written (realtime)
 
     companion object {
         private val lock = Mutex() // one scan at a time across service / worker / UI
@@ -82,7 +83,7 @@ class Tracker(context: Context) {
                     note = "未备份(超过 ${Prefs.maxBackupMb(ctx)}MB)"
                 } else {
                     try {
-                        val r = backup(access, folder, e.rel)
+                        val r = backup(access, folder.id, join(folder.path, e.rel))
                         hash = r.hash; backupName = r.name; size = r.size
                     } catch (ex: Exception) {
                         note = "备份失败: ${ex.message}"
@@ -121,14 +122,14 @@ class Tracker(context: Context) {
 
     private class BackupResult(val name: String, val hash: String, val size: Long)
 
-    private fun backup(access: FileAccess, folder: Folder, rel: String): BackupResult {
-        val dir = backupDir(folder.id)
+    private fun backup(access: FileAccess, folderId: Long, absPath: String): BackupResult {
+        val dir = backupDir(folderId)
         val name = UUID.randomUUID().toString()
         val tmp = File(dir, "$name.tmp")
         val md = MessageDigest.getInstance("SHA-256")
         var n = 0L
         try {
-            access.openRead(join(folder.path, rel)).use { ins ->
+            access.openRead(absPath).use { ins ->
                 tmp.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
@@ -143,6 +144,79 @@ class Tracker(context: Context) {
             if (tmp.exists()) tmp.delete()
         }
         return BackupResult(name, md.digest().joinToString("") { "%02x".format(it) }, n)
+    }
+
+    /**
+     * Applies one realtime (inotify) event. Content was already copied to a stash by the watcher,
+     * so even a file that is deleted right after being written is usually preserved.
+     * @return number of change events recorded.
+     */
+    suspend fun applyRealtime(ev: RtEvent): Int = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val folder = dao.folder(ev.folderId)
+            val access = folder?.let { accessFor(it) }
+            try {
+                if (folder == null || access == null || !folder.baselineDone) return@withContext 0
+                val now = System.currentTimeMillis()
+                val key = "${folder.id}:${ev.rel}"
+                val st = dao.state(folder.id, ev.rel)
+                val events = ArrayList<ChangeEvent>()
+                val upserts = ArrayList<FileState>()
+                val del = ArrayList<Long>()
+
+                if (ev.kind == WatchKinds.DELETE || ev.kind == WatchKinds.MOVED_FROM) {
+                    val wasPending = pending.remove(key)
+                    if (st != null) {
+                        events += deletedEvent(folder.id, st, now); del += st.id
+                    } else if (wasPending) {
+                        events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.CREATED, time = now,
+                            isDir = false, size = 0, note = "创建后立即删除(内容未捕获)")
+                        events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.DELETED, time = now,
+                            isDir = false, size = 0, note = "创建后立即删除(内容未捕获)")
+                    } else {
+                        events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.DELETED, time = now,
+                            isDir = ev.isDir, size = 0, note = "删除前未被记录")
+                    }
+                } else if (ev.isDir) {
+                    if (st == null) {
+                        upserts += FileState(folderId = folder.id, rel = ev.rel, isDir = true, size = 0, mtime = ev.mtime)
+                        events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.CREATED, time = now,
+                            isDir = true, size = 0)
+                    }
+                } else if (st == null && ev.kind != WatchKinds.CLOSE_WRITE && ev.size == 0L) {
+                    pending += key // empty file just created; wait for the write to finish
+                } else {
+                    pending.remove(key)
+                    val maxBytes = Prefs.maxBackupMb(ctx).toLong() * 1024 * 1024
+                    var hash: String? = null
+                    var name: String? = null
+                    var size = ev.size
+                    var note: String? = null
+                    if (!folder.backup) note = "未备份(已关闭备份)"
+                    else if (ev.size > maxBytes) note = "未备份(超过 ${Prefs.maxBackupMb(ctx)}MB)"
+                    else try {
+                        val r = backup(access, folder.id, ev.stash ?: join(folder.path, ev.rel))
+                        hash = r.hash; name = r.name; size = r.size
+                    } catch (ex: Exception) {
+                        note = "备份失败: ${ex.message}"
+                    }
+                    if (st != null && !st.isDir && hash != null && hash == st.hash) {
+                        name?.let { File(backupDir(folder.id), it).delete() }
+                        upserts += st.copy(size = size, mtime = ev.mtime)
+                    } else {
+                        upserts += FileState(id = st?.takeIf { !it.isDir }?.id ?: 0, folderId = folder.id, rel = ev.rel,
+                            isDir = false, size = size, mtime = ev.mtime, hash = hash, backupFile = name)
+                        events += ChangeEvent(folderId = folder.id, rel = ev.rel,
+                            type = if (st == null || st.isDir) EventType.CREATED else EventType.MODIFIED,
+                            time = now, isDir = false, size = size, hash = hash, backupFile = name, note = note)
+                    }
+                }
+                dao.commitRt(upserts, del, events)
+                events.size
+            } finally {
+                ev.stash?.let { s -> access?.deleteTemp(s) }
+            }
+        }
     }
 
     /** Writes a backed-up version back to the original location. */
