@@ -4,7 +4,16 @@
 
 FileTracker is an Android application that monitors one or more folders on a device, records every file creation, modification and deletion, and keeps a versioned backup of each change. Folders that require elevated privileges (for example `/data/data/<package>` or `/sdcard/Android/data`) are accessed through [Shizuku](https://shizuku.rikka.app/), which runs a small service as `shell` (ADB) or `root`.
 
-> **Status:** the project builds successfully, but it has not yet been validated on physical devices. Treat it as a preview release.
+**Current version:** 1.0.0 &nbsp;|&nbsp; [Download the latest release](https://github.com/Zijian-Zhou/FileTracker/releases/latest)
+
+> **Status:** the project builds successfully, but it has not yet been validated on physical devices. Treat it as an early release.
+
+## Installation
+
+1. Download `FileTracker-1.0.0.apk` from the [Releases](https://github.com/Zijian-Zhou/FileTracker/releases) page and install it (allow installation from unknown sources if prompted).
+2. Install and start [Shizuku](https://shizuku.rikka.app/), then grant it to FileTracker (see [Usage](#usage)).
+
+Release builds are signed with the project's release key. A build signed with a different key (for example a debug build) must be uninstalled before installing a release build, and vice versa.
 
 ## Features
 
@@ -52,7 +61,20 @@ docker run --rm -v "$PWD":/project -v filelocker-gradle:/root/.gradle -w /projec
     $G/bin/gradle --no-daemon :app:assembleDebug; r=$?; rm -f local.properties; exit $r'
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Alternatively, open the project in Android Studio and run the `app` configuration.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Alternatively, open the project in Android Studio and run the `app` configuration.
+
+### Release build
+
+Use the task `:app:assembleRelease` instead. It is signed when a `keystore.properties` file exists in the project root:
+
+```properties
+storeFile=keystore/release.jks
+storePassword=<password>
+keyAlias=<alias>
+keyPassword=<password>
+```
+
+Both `keystore.properties` and the `keystore/` directory are excluded from version control. Without them the release APK is produced unsigned and cannot be installed. The output is `app/build/outputs/apk/release/app-release.apk`.
 
 ## Usage
 

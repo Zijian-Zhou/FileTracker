@@ -4,7 +4,16 @@
 
 FileTracker 是一款 Android 应用，用于监控设备上的一个或多个文件夹，记录每一次文件的新建、修改和删除，并为每次变化保留带版本的备份。需要更高权限的目录（例如 `/data/data/<包名>`、`/sdcard/Android/data`）通过 [Shizuku](https://shizuku.rikka.app/) 访问，由其以 `shell`（ADB）或 `root` 身份运行一个轻量服务。
 
-> **项目状态：** 项目可以成功编译，但尚未在真机上验证，请视为预览版本。
+**当前版本：** 1.0.0 &nbsp;|&nbsp; [下载最新版本](https://github.com/Zijian-Zhou/FileTracker/releases/latest)
+
+> **项目状态：** 项目可以成功编译，但尚未在真机上验证，请视为早期版本。
+
+## 安装
+
+1. 在 [Releases](https://github.com/Zijian-Zhou/FileTracker/releases) 页面下载 `FileTracker-1.0.0.apk` 并安装（如有提示，请允许安装未知来源应用）。
+2. 安装并启动 [Shizuku](https://shizuku.rikka.app/)，然后向 FileTracker 授权（参见[使用方法](#使用方法)）。
+
+发布版使用项目的发布密钥签名。若设备上已安装用其他密钥签名的版本（例如调试版），需先卸载再安装发布版，反之亦然。
 
 ## 功能
 
@@ -52,7 +61,20 @@ docker run --rm -v "$PWD":/project -v filelocker-gradle:/root/.gradle -w /projec
     $G/bin/gradle --no-daemon :app:assembleDebug; r=$?; rm -f local.properties; exit $r'
 ```
 
-APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。也可以在 Android Studio 中打开项目并运行 `app`。
+调试版 APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。也可以在 Android Studio 中打开项目并运行 `app`。
+
+### 发布版构建
+
+改用 `:app:assembleRelease` 任务。当项目根目录存在 `keystore.properties` 时会自动签名：
+
+```properties
+storeFile=keystore/release.jks
+storePassword=<密码>
+keyAlias=<别名>
+keyPassword=<密码>
+```
+
+`keystore.properties` 和 `keystore/` 目录均已排除在版本控制之外。缺少它们时生成的是未签名的 release APK，无法安装。输出文件为 `app/build/outputs/apk/release/app-release.apk`。
 
 ## 使用方法
 

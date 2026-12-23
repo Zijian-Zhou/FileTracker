@@ -4,3 +4,9 @@
 /.idea
 build/
 .DS_Store
+
+# signing secrets - never commit
+/keystore/
+keystore.properties
+*.jks
+*.keystore
