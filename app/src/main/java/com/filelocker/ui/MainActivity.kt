@@ -3,6 +3,9 @@
 package com.filelocker.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -84,6 +87,8 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
     var showAdd by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Folder?>(null) }
+    var clearingFolder by remember { mutableStateOf<Folder?>(null) }
+    var clearingAll by remember { mutableStateOf(false) }
 
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     fun setMonitoring(on: Boolean) {
@@ -138,6 +143,10 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
                             OutlinedButton(onClick = { showSettings = true }) { Text("设置") }
                             OutlinedButton(onClick = { openHistory(0) }) { Text("全部记录") }
                         }
+                        OutlinedButton(
+                            onClick = { clearingAll = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text("清除所有备份") }
                         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                             TextButton(onClick = {
                                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
@@ -160,6 +169,7 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
                                 style = MaterialTheme.typography.bodySmall
                             )
                             f.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                            TextButton(onClick = { clearingFolder = f }, contentPadding = PaddingValues(0.dp)) { Text("删除此路径的备份") }
                         }
                         Switch(checked = f.enabled, onCheckedChange = { vm.setEnabled(f, it) })
                         IconButton(onClick = { deleting = f }) { Icon(Icons.Default.Delete, "删除") }
@@ -172,6 +182,22 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
 
     if (showAdd) AddDialog({ showAdd = false }) { p, priv, b -> vm.addFolder(p, priv, b); showAdd = false }
     if (showSettings) SettingsDialog { showSettings = false }
+    if (clearingAll) AlertDialog(
+        onDismissRequest = { clearingAll = false },
+        title = { Text("清除所有备份?") },
+        text = { Text("将删除所有文件夹的全部备份文件，变更记录会保留但无法再恢复。此操作不可撤销。") },
+        confirmButton = { TextButton(onClick = { vm.clearBackups(null); clearingAll = false }) { Text("清除") } },
+        dismissButton = { TextButton(onClick = { clearingAll = false }) { Text("取消") } },
+    )
+    clearingFolder?.let { f ->
+        AlertDialog(
+            onDismissRequest = { clearingFolder = null },
+            title = { Text("删除此路径的备份?") },
+            text = { Text("将删除 ${f.path} 的全部备份文件，变更记录会保留但无法再恢复。") },
+            confirmButton = { TextButton(onClick = { vm.clearBackups(f.id); clearingFolder = null }) { Text("删除") } },
+            dismissButton = { TextButton(onClick = { clearingFolder = null }) { Text("取消") } },
+        )
+    }
     deleting?.let { f ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -251,6 +277,7 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
     val folders by vm.folders.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<ChangeEvent?>(null) }
     var filter by remember { mutableStateOf<String?>(null) }
+    var viewing by remember { mutableStateOf<ChangeEvent?>(null) }
     val title = if (folderId == 0L) "全部记录" else folders.firstOrNull { it.id == folderId }?.path ?: "记录"
 
     Scaffold(
@@ -300,11 +327,32 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
                     e.note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = {
-                if (e.backupFile != null && !e.isDir)
-                    TextButton(onClick = { vm.restore(e); selected = null }) { Text("恢复此版本") }
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("关闭") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.deleteEvent(e); selected = null }) {
+                        Text("删除记录", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (e.backupFile != null && !e.isDir) {
+                        TextButton(onClick = { viewing = e; selected = null }) { Text("查看备份") }
+                        TextButton(onClick = { vm.restore(e); selected = null }) { Text("恢复") }
+                    }
+                }
             },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("关闭") } },
+        )
+    }
+
+    viewing?.let { e ->
+        val f = vm.backupFile(e)
+        if (f != null) BackupViewer(
+            file = f, rel = e.rel,
+            onOpenExternal = {
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(e.rel.substringAfterLast('.', "").lowercase()) ?: "*/*"
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try { ctx.startActivity(Intent.createChooser(i, "打开备份")) } catch (_: ActivityNotFoundException) { }
+            },
+            onClose = { viewing = null },
         )
     }
 }

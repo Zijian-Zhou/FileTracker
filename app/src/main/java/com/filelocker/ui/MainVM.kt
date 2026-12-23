@@ -46,5 +46,17 @@ class MainVM(app: Application) : AndroidViewModel(app) {
         messages.emit("扫描完成，新增 $n 条记录")
     }
 
+    fun clearBackups(folderId: Long?) = viewModelScope.launch {
+        val freed = runCatching { tracker.clearBackups(folderId) }.getOrDefault(0L)
+        messages.emit("已清除备份，释放 " + android.text.format.Formatter.formatFileSize(getApplication(), freed))
+    }
+
+    fun deleteEvent(e: ChangeEvent) = viewModelScope.launch {
+        runCatching { tracker.deleteEvent(e) }
+        messages.emit("已删除记录")
+    }
+
+    fun backupFile(e: ChangeEvent) = tracker.backupFileOf(e)
+
     fun restore(e: ChangeEvent) = viewModelScope.launch { messages.emit(tracker.restore(e)) }
 }

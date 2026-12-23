@@ -234,6 +234,32 @@ class Tracker(context: Context) {
         }
     }
 
+    /** Deletes backup files of one folder (or all folders if null); change records are kept. @return bytes freed */
+    suspend fun clearBackups(folderId: Long?): Long = lock.withLock {
+        withContext(Dispatchers.IO) {
+            var freed = 0L
+            val dirs = if (folderId == null) Prefs.backupRoot(ctx).listFiles()?.toList().orEmpty()
+            else listOf(File(Prefs.backupRoot(ctx), folderId.toString()))
+            dirs.forEach { d -> d.walkBottomUp().filter { it.isFile }.forEach { freed += it.length(); it.delete() } }
+            dao.clearBackupRefs(folderId)
+            freed
+        }
+    }
+
+    /** Deletes one record; its backup file goes too unless another record still points at it. */
+    suspend fun deleteEvent(e: ChangeEvent) = lock.withLock {
+        withContext(Dispatchers.IO) {
+            dao.deleteEvent(e.id)
+            val name = e.backupFile ?: return@withContext
+            if (dao.eventRefs(e.folderId, name) == 0) {
+                File(backupDir(e.folderId), name).delete()
+                dao.clearStateBackup(e.folderId, name)
+            }
+        }
+    }
+
+    fun backupFileOf(e: ChangeEvent): File? = e.backupFile?.let { File(backupDir(e.folderId), it) }
+
     suspend fun deleteFolder(id: Long) = withContext(Dispatchers.IO) {
         dao.deleteFolder(id)
         File(Prefs.backupRoot(ctx), id.toString()).deleteRecursively()

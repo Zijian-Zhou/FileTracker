@@ -84,6 +84,27 @@ abstract class TrackDao {
         updateFolder(folder)
     }
 
+    @Query("DELETE FROM ChangeEvent WHERE id = :id") abstract suspend fun deleteEvent(id: Long)
+    @Query("SELECT COUNT(*) FROM ChangeEvent WHERE folderId = :f AND backupFile = :name")
+    abstract suspend fun eventRefs(f: Long, name: String): Int
+    @Query("UPDATE FileState SET backupFile = NULL, hash = NULL WHERE folderId = :f AND backupFile = :name")
+    abstract suspend fun clearStateBackup(f: Long, name: String)
+
+    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN '备份已清除' ELSE note END, backupFile = NULL WHERE folderId = :f")
+    abstract suspend fun clearEventBackups(f: Long)
+    @Query("UPDATE FileState SET backupFile = NULL, hash = NULL WHERE folderId = :f")
+    abstract suspend fun clearStateBackups(f: Long)
+    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN '备份已清除' ELSE note END, backupFile = NULL")
+    abstract suspend fun clearAllEventBackups()
+    @Query("UPDATE FileState SET backupFile = NULL, hash = NULL")
+    abstract suspend fun clearAllStateBackups()
+
+    @Transaction
+    open suspend fun clearBackupRefs(folderId: Long?) {
+        if (folderId == null) { clearAllEventBackups(); clearAllStateBackups() }
+        else { clearEventBackups(folderId); clearStateBackups(folderId) }
+    }
+
     @Transaction
     open suspend fun commitRt(upserts: List<FileState>, deleteIds: List<Long>, events: List<ChangeEvent>) {
         if (upserts.isNotEmpty()) upsertStates(upserts)
