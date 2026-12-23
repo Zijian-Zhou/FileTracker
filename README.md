@@ -1,4 +1,4 @@
-# FileLocker (FileTracker)
+# FileTracker
 
 Android app that tracks changes (create / modify / delete) in several folders, records each change and backs up every version. Restricted paths (e.g. `/data/data/<pkg>`, `/sdcard/Android/data`) are read through a [Shizuku](https://shizuku.rikka.app/) user service running as shell or root.
 

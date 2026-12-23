@@ -81,7 +81,7 @@ class WatchService : Service() {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.ic_menu_save)
-            .setContentTitle("FileLocker")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(pi)
             .setOngoing(true)

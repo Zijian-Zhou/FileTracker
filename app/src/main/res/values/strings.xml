@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FileLocker</string>
-    <string name="title_home">FileLocker – File Tracker</string>
+    <string name="app_name">FileTracker</string>
+    <string name="title_home">FileTracker</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
