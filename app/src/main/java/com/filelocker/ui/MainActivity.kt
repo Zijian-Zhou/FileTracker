@@ -3,6 +3,13 @@
 package com.filelocker.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.ui.res.stringResource
+import com.filelocker.R
+import com.filelocker.core.Lang
+import com.filelocker.core.Msg
 import android.content.ActivityNotFoundException
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -55,10 +62,12 @@ object ThemeController {
     var mode by mutableStateOf(0)
 
     fun set(ctx: android.content.Context, m: Int) { mode = m; Prefs.setThemeMode(ctx, m) }
-    fun label(m: Int = mode) = when (m) { 1 -> "浅色"; 2 -> "深色"; else -> "跟随系统" }
+    fun labelRes(m: Int = mode) = when (m) { 1 -> R.string.theme_light; 2 -> R.string.theme_dark; else -> R.string.theme_system }
 }
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(Lang.wrap(newBase))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeController.mode = Prefs.themeMode(this)
@@ -119,17 +128,17 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("FileLocker 文件追踪") },
+                title = { Text(stringResource(R.string.title_home)) },
                 actions = {
                     TextButton(onClick = {
                         // cycle: system -> light -> dark
                         ThemeController.set(ctx, (ThemeController.mode + 1) % 3)
-                    }) { Text(ThemeController.label()) }
+                    }) { Text(stringResource(ThemeController.labelRes())) }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snack) },
-        floatingActionButton = { FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "添加") } },
+        floatingActionButton = { FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, stringResource(R.string.add)) } },
     ) { pad ->
         LazyColumn(Modifier.padding(pad).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
@@ -137,17 +146,17 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Shizuku", style = MaterialTheme.typography.titleMedium)
                         when (shizuku) {
-                            ShizukuBridge.State.READY -> Text("已连接并授权 ✔")
+                            ShizukuBridge.State.READY -> Text(stringResource(R.string.shizuku_connected))
                             ShizukuBridge.State.NO_PERMISSION -> {
-                                Text("Shizuku 已运行，尚未授权本应用")
-                                Button(onClick = { ShizukuBridge.requestPermission() }) { Text("请求授权") }
+                                Text(stringResource(R.string.shizuku_no_perm))
+                                Button(onClick = { ShizukuBridge.requestPermission() }) { Text(stringResource(R.string.request_perm)) }
                             }
                             ShizukuBridge.State.NOT_RUNNING -> {
-                                Text("Shizuku 未运行。请先启动 Shizuku(无线调试或 root)。")
+                                Text(stringResource(R.string.shizuku_not_running))
                                 OutlinedButton(onClick = {
                                     ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
                                         ?.let { ctx.startActivity(it) }
-                                }) { Text("打开 Shizuku") }
+                                }) { Text(stringResource(R.string.open_shizuku)) }
                             }
                         }
                     }
@@ -158,47 +167,49 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("持续监控", style = MaterialTheme.typography.titleMedium)
-                                Text("每 ${Prefs.intervalSec(ctx)} 秒扫描 · 单文件备份上限 ${Prefs.maxBackupMb(ctx)}MB",
+                                Text(stringResource(R.string.monitoring), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.monitor_desc, Prefs.intervalSec(ctx), Prefs.maxBackupMb(ctx)),
                                     style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(checked = monitoring, onCheckedChange = ::setMonitoring)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { vm.scanAll() }, enabled = !scanning) { Text(if (scanning) "扫描中…" else "立即扫描") }
-                            OutlinedButton(onClick = { showSettings = true }) { Text("设置") }
-                            OutlinedButton(onClick = { openHistory(0) }) { Text("全部记录") }
+                            Button(onClick = { vm.scanAll() }, enabled = !scanning) { Text(stringResource(if (scanning) R.string.scanning else R.string.scan_now)) }
+                            OutlinedButton(onClick = { showSettings = true }) { Text(stringResource(R.string.settings)) }
+                            OutlinedButton(onClick = { openHistory(0) }) { Text(stringResource(R.string.all_records)) }
                         }
                         OutlinedButton(
                             onClick = { clearingAll = true },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text("清除所有备份") }
+                        ) { Text(stringResource(R.string.clear_all_backups)) }
                         if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                             TextButton(onClick = {
                                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                                     Uri.parse("package:${ctx.packageName}")))
-                            }) { Text("授予「所有文件访问」(仅非 Shizuku 模式需要)") }
+                            }) { Text(stringResource(R.string.all_files_access)) }
                         }
                     }
                 }
             }
-            item { Text("监控的文件夹", style = MaterialTheme.typography.titleSmall) }
-            if (folders.isEmpty()) item { Text("点击右下角 + 添加文件夹，如 /data/data/com.example.app/files", style = MaterialTheme.typography.bodySmall) }
+            item { Text(stringResource(R.string.folders_title), style = MaterialTheme.typography.titleSmall) }
+            if (folders.isEmpty()) item { Text(stringResource(R.string.folders_empty), style = MaterialTheme.typography.bodySmall) }
             items(folders, key = { it.id }) { f ->
                 Card(Modifier.fillMaxWidth().clickable { openHistory(f.id) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(f.path, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
-                                (if (f.privileged) "Shizuku" else "本地") + (if (f.backup) " · 备份" else " · 仅记录") +
-                                    " · ${counts[f.id] ?: 0} 条记录 · 上次扫描 ${if (f.lastScan == 0L) "-" else fmt(f.lastScan)}",
+                                stringResource(R.string.folder_info,
+                                    stringResource(if (f.privileged) R.string.mode_shizuku else R.string.mode_local),
+                                    stringResource(if (f.backup) R.string.backup_on else R.string.backup_off),
+                                    counts[f.id] ?: 0, if (f.lastScan == 0L) "-" else fmt(f.lastScan)),
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            f.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                            TextButton(onClick = { clearingFolder = f }, contentPadding = PaddingValues(0.dp)) { Text("删除此路径的备份") }
+                            f.lastError?.let { Text(Msg.text(ctx, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                            TextButton(onClick = { clearingFolder = f }, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.clear_folder_backups)) }
                         }
                         Switch(checked = f.enabled, onCheckedChange = { vm.setEnabled(f, it) })
-                        IconButton(onClick = { deleting = f }) { Icon(Icons.Default.Delete, "删除") }
+                        IconButton(onClick = { deleting = f }) { Icon(Icons.Default.Delete, stringResource(R.string.delete)) }
                     }
                 }
             }
@@ -210,27 +221,27 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
     if (showSettings) SettingsDialog { showSettings = false }
     if (clearingAll) AlertDialog(
         onDismissRequest = { clearingAll = false },
-        title = { Text("清除所有备份?") },
-        text = { Text("将删除所有文件夹的全部备份文件，变更记录会保留但无法再恢复。此操作不可撤销。") },
-        confirmButton = { TextButton(onClick = { vm.clearBackups(null); clearingAll = false }) { Text("清除") } },
-        dismissButton = { TextButton(onClick = { clearingAll = false }) { Text("取消") } },
+        title = { Text(stringResource(R.string.dlg_clear_all_title)) },
+        text = { Text(stringResource(R.string.dlg_clear_all_text)) },
+        confirmButton = { TextButton(onClick = { vm.clearBackups(null); clearingAll = false }) { Text(stringResource(R.string.clear)) } },
+        dismissButton = { TextButton(onClick = { clearingAll = false }) { Text(stringResource(R.string.cancel)) } },
     )
     clearingFolder?.let { f ->
         AlertDialog(
             onDismissRequest = { clearingFolder = null },
-            title = { Text("删除此路径的备份?") },
-            text = { Text("将删除 ${f.path} 的全部备份文件，变更记录会保留但无法再恢复。") },
-            confirmButton = { TextButton(onClick = { vm.clearBackups(f.id); clearingFolder = null }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { clearingFolder = null }) { Text("取消") } },
+            title = { Text(stringResource(R.string.dlg_clear_folder_title)) },
+            text = { Text(stringResource(R.string.dlg_clear_folder_text, f.path)) },
+            confirmButton = { TextButton(onClick = { vm.clearBackups(f.id); clearingFolder = null }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { clearingFolder = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     deleting?.let { f ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("删除监控?") },
-            text = { Text("将同时删除 ${f.path} 的所有变更记录和备份文件(不影响原文件夹)。") },
-            confirmButton = { TextButton(onClick = { vm.delete(f); deleting = null }) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
+            title = { Text(stringResource(R.string.dlg_delete_folder_title)) },
+            text = { Text(stringResource(R.string.dlg_delete_folder_text, f.path)) },
+            confirmButton = { TextButton(onClick = { vm.delete(f); deleting = null }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -242,21 +253,21 @@ fun AddDialog(onDismiss: () -> Unit, onOk: (String, Boolean, Boolean) -> Unit) {
     var backup by remember { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("添加文件夹") },
+        title = { Text(stringResource(R.string.add_folder)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(path, { path = it }, label = { Text("绝对路径") }, singleLine = true)
+                OutlinedTextField(path, { path = it }, label = { Text(stringResource(R.string.abs_path)) }, singleLine = true)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("通过 Shizuku 访问(受限路径必选)", Modifier.weight(1f)); Switch(priv, { priv = it })
+                    Text(stringResource(R.string.via_shizuku), Modifier.weight(1f)); Switch(priv, { priv = it })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("备份每个版本", Modifier.weight(1f)); Switch(backup, { backup = it })
+                    Text(stringResource(R.string.backup_versions), Modifier.weight(1f)); Switch(backup, { backup = it })
                 }
-                Text("首次扫描会把现有文件作为基线备份。", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.baseline_hint), style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = { onOk(path, priv, backup) }, enabled = path.startsWith("/")) { Text("添加") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(onClick = { onOk(path, priv, backup) }, enabled = path.startsWith("/")) { Text(stringResource(R.string.add)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -267,18 +278,29 @@ fun SettingsDialog(onDismiss: () -> Unit) {
     var maxMb by remember { mutableStateOf(Prefs.maxBackupMb(ctx).toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("设置") },
+        title = { Text(stringResource(R.string.settings)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(interval, { interval = it.filter(Char::isDigit) }, label = { Text("扫描间隔(秒, ≥5)") }, singleLine = true)
-                OutlinedTextField(maxMb, { maxMb = it.filter(Char::isDigit) }, label = { Text("单文件备份上限(MB)") }, singleLine = true)
-                Text("主题", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(interval, { interval = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.interval_label)) }, singleLine = true)
+                OutlinedTextField(maxMb, { maxMb = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.max_mb_label)) }, singleLine = true)
+                Text(stringResource(R.string.theme), style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (0..2).forEach { m ->
-                        FilterChip(ThemeController.mode == m, { ThemeController.set(ctx, m) }, label = { Text(ThemeController.label(m)) })
+                        FilterChip(ThemeController.mode == m, { ThemeController.set(ctx, m) }, label = { Text(stringResource(ThemeController.labelRes(m))) })
                     }
                 }
-                Text("备份保存在: ${Prefs.backupRoot(ctx).path}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.language), style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to R.string.lang_system, 1 to R.string.lang_zh, 2 to R.string.lang_en).forEach { (m, res) ->
+                        FilterChip(Prefs.language(ctx) == m, {
+                            Prefs.setLanguage(ctx, m)
+                            var c: Context = ctx
+                            while (c is ContextWrapper && c !is Activity) c = c.baseContext
+                            (c as? Activity)?.recreate()
+                        }, label = { Text(stringResource(res)) })
+                    }
+                }
+                Text(stringResource(R.string.backup_saved_in, Prefs.backupRoot(ctx).path), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -286,9 +308,9 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                 interval.toIntOrNull()?.let { Prefs.setIntervalSec(ctx, it) }
                 maxMb.toIntOrNull()?.let { Prefs.setMaxBackupMb(ctx, it) }
                 onDismiss()
-            }) { Text("保存") }
+            }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -296,9 +318,13 @@ private val typeColor = mapOf(
     EventType.CREATED to Color(0xFF2E7D32), EventType.MODIFIED to Color(0xFFEF6C00),
     EventType.DELETED to Color(0xFFC62828), EventType.BASELINE to Color(0xFF757575),
 )
-private val typeLabel = mapOf(
-    EventType.CREATED to "新建", EventType.MODIFIED to "修改", EventType.DELETED to "删除", EventType.BASELINE to "基线",
+private val typeRes = mapOf(
+    EventType.CREATED to R.string.type_created, EventType.MODIFIED to R.string.type_modified,
+    EventType.DELETED to R.string.type_deleted, EventType.BASELINE to R.string.type_baseline,
 )
+
+@Composable
+private fun typeLabel(t: String): String = typeRes[t]?.let { stringResource(it) } ?: t
 
 private fun fmt(t: Long) = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(t))
 
@@ -310,13 +336,13 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
     var selected by remember { mutableStateOf<ChangeEvent?>(null) }
     var filter by remember { mutableStateOf<String?>(null) }
     var viewing by remember { mutableStateOf<ChangeEvent?>(null) }
-    val title = if (folderId == 0L) "全部记录" else folders.firstOrNull { it.id == folderId }?.path ?: "记录"
+    val title = if (folderId == 0L) stringResource(R.string.all_records) else folders.firstOrNull { it.id == folderId }?.path ?: stringResource(R.string.history_default)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "返回") } },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, stringResource(R.string.back)) } },
             )
         },
         snackbarHost = { SnackbarHost(snack) },
@@ -324,20 +350,20 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
         Column(Modifier.padding(pad)) {
             Row(Modifier.padding(horizontal = 12.dp).verticalScroll(rememberScrollState(), enabled = false),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(filter == null, { filter = null }, label = { Text("全部") })
-                typeLabel.forEach { (k, v) -> FilterChip(filter == k, { filter = if (filter == k) null else k }, label = { Text(v) }) }
+                FilterChip(filter == null, { filter = null }, label = { Text(stringResource(R.string.filter_all)) })
+                typeRes.keys.forEach { k -> FilterChip(filter == k, { filter = if (filter == k) null else k }, label = { Text(typeLabel(k)) }) }
             }
             val shown = events.filter { filter == null || it.type == filter }
             LazyColumn(Modifier.padding(horizontal = 12.dp)) {
                 items(shown, key = { it.id }) { e ->
                     Row(Modifier.fillMaxWidth().clickable { selected = e }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(typeLabel[e.type] ?: e.type, color = typeColor[e.type] ?: Color.Gray,
-                            style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(44.dp))
+                        Text(typeLabel(e.type), color = typeColor[e.type] ?: Color.Gray,
+                            style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp))
                         Column(Modifier.weight(1f)) {
                             Text(e.rel + if (e.isDir) "/" else "", maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(fmt(e.time) + (if (e.isDir) "" else " · " + Formatter.formatShortFileSize(ctx, e.size)) +
-                                (if (e.backupFile != null) " · 已备份" else ""), style = MaterialTheme.typography.bodySmall)
+                                (if (e.backupFile != null) stringResource(R.string.backed_up) else ""), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     HorizontalDivider()
@@ -349,25 +375,25 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
     selected?.let { e ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text("${typeLabel[e.type]}: ${e.rel}") },
+            title = { Text("${typeLabel(e.type)}: ${e.rel}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("时间: ${fmt(e.time)}")
-                    Text("大小: ${Formatter.formatFileSize(ctx, e.size)}")
+                    Text(stringResource(R.string.detail_time, fmt(e.time)))
+                    Text(stringResource(R.string.detail_size, Formatter.formatFileSize(ctx, e.size)))
                     e.hash?.let { Text("SHA-256: ${it.take(16)}…") }
-                    Text(if (e.backupFile != null) "备份: 有(可恢复到原路径)" else "备份: 无")
-                    e.note?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Text(stringResource(if (e.backupFile != null) R.string.detail_backup_yes else R.string.detail_backup_no))
+                    e.note?.let { Text(Msg.text(ctx, it), color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("关闭") } },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(R.string.close)) } },
             dismissButton = {
                 Row {
                     TextButton(onClick = { vm.deleteEvent(e); selected = null }) {
-                        Text("删除记录", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.delete_record), color = MaterialTheme.colorScheme.error)
                     }
                     if (e.backupFile != null && !e.isDir) {
-                        TextButton(onClick = { viewing = e; selected = null }) { Text("查看备份") }
-                        TextButton(onClick = { vm.restore(e); selected = null }) { Text("恢复") }
+                        TextButton(onClick = { viewing = e; selected = null }) { Text(stringResource(R.string.view_backup)) }
+                        TextButton(onClick = { vm.restore(e); selected = null }) { Text(stringResource(R.string.restore)) }
                     }
                 }
             },
@@ -376,13 +402,14 @@ fun HistoryScreen(vm: MainVM, folderId: Long, snack: SnackbarHostState, onBack: 
 
     viewing?.let { e ->
         val f = vm.backupFile(e)
+        val chooserTitle = stringResource(R.string.open_backup)
         if (f != null) BackupViewer(
             file = f, rel = e.rel,
             onOpenExternal = {
                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
                 val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(e.rel.substringAfterLast('.', "").lowercase()) ?: "*/*"
                 val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                try { ctx.startActivity(Intent.createChooser(i, "打开备份")) } catch (_: ActivityNotFoundException) { }
+                try { ctx.startActivity(Intent.createChooser(i, chooserTitle)) } catch (_: ActivityNotFoundException) { }
             },
             onClose = { viewing = null },
         )

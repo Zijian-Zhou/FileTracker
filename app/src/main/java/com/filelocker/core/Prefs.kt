@@ -13,6 +13,10 @@ object Prefs {
     fun themeMode(c: Context) = sp(c).getInt("theme", 0)
     fun setThemeMode(c: Context, v: Int) = sp(c).edit().putInt("theme", v).apply()
 
+    /** 0 = follow system, 1 = Chinese, 2 = English */
+    fun language(c: Context) = sp(c).getInt("lang", 0)
+    fun setLanguage(c: Context, v: Int) = sp(c).edit().putInt("lang", v).apply()
+
     fun intervalSec(c: Context) = sp(c).getInt("interval", 30)
     fun setIntervalSec(c: Context, v: Int) = sp(c).edit().putInt("interval", v.coerceAtLeast(5)).apply()
 

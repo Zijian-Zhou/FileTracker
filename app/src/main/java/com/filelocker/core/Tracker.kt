@@ -33,7 +33,7 @@ class Tracker(context: Context) {
             val now = System.currentTimeMillis()
             val access = accessFor(folder)
             if (access == null) {
-                dao.updateFolder(folder.copy(lastError = "Shizuku 未运行或未授权"))
+                dao.updateFolder(folder.copy(lastError = "ERR_SHIZUKU"))
                 return@withContext 0
             }
             val entries = try {
@@ -78,15 +78,15 @@ class Tracker(context: Context) {
                 var note: String? = null
                 var size = e.size
                 if (!folder.backup) {
-                    note = "未备份(已关闭备份)"
+                    note = "NOTE_BACKUP_OFF"
                 } else if (e.size > maxBytes) {
-                    note = "未备份(超过 ${Prefs.maxBackupMb(ctx)}MB)"
+                    note = "NOTE_TOO_BIG|${Prefs.maxBackupMb(ctx)}"
                 } else {
                     try {
                         val r = backup(access, folder.id, join(folder.path, e.rel))
                         hash = r.hash; backupName = r.name; size = r.size
                     } catch (ex: Exception) {
-                        note = "备份失败: ${ex.message}"
+                        note = "NOTE_BACKUP_FAILED|${ex.message}"
                     }
                 }
                 if (type == EventType.MODIFIED && hash != null && hash == o?.hash) {
@@ -139,7 +139,7 @@ class Tracker(context: Context) {
                     }
                 }
             }
-            if (!tmp.renameTo(File(dir, name))) throw java.io.IOException("无法保存备份")
+            if (!tmp.renameTo(File(dir, name))) throw java.io.IOException("ERR_SAVE_BACKUP")
         } finally {
             if (tmp.exists()) tmp.delete()
         }
@@ -170,12 +170,12 @@ class Tracker(context: Context) {
                         events += deletedEvent(folder.id, st, now); del += st.id
                     } else if (wasPending) {
                         events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.CREATED, time = now,
-                            isDir = false, size = 0, note = "创建后立即删除(内容未捕获)")
+                            isDir = false, size = 0, note = "NOTE_CREATED_DELETED")
                         events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.DELETED, time = now,
-                            isDir = false, size = 0, note = "创建后立即删除(内容未捕获)")
+                            isDir = false, size = 0, note = "NOTE_CREATED_DELETED")
                     } else {
                         events += ChangeEvent(folderId = folder.id, rel = ev.rel, type = EventType.DELETED, time = now,
-                            isDir = ev.isDir, size = 0, note = "删除前未被记录")
+                            isDir = ev.isDir, size = 0, note = "NOTE_UNRECORDED")
                     }
                 } else if (ev.isDir) {
                     if (st == null) {
@@ -192,13 +192,13 @@ class Tracker(context: Context) {
                     var name: String? = null
                     var size = ev.size
                     var note: String? = null
-                    if (!folder.backup) note = "未备份(已关闭备份)"
-                    else if (ev.size > maxBytes) note = "未备份(超过 ${Prefs.maxBackupMb(ctx)}MB)"
+                    if (!folder.backup) note = "NOTE_BACKUP_OFF"
+                    else if (ev.size > maxBytes) note = "NOTE_TOO_BIG|${Prefs.maxBackupMb(ctx)}"
                     else try {
                         val r = backup(access, folder.id, ev.stash ?: join(folder.path, ev.rel))
                         hash = r.hash; name = r.name; size = r.size
                     } catch (ex: Exception) {
-                        note = "备份失败: ${ex.message}"
+                        note = "NOTE_BACKUP_FAILED|${ex.message}"
                     }
                     if (st != null && !st.isDir && hash != null && hash == st.hash) {
                         name?.let { File(backupDir(folder.id), it).delete() }
@@ -221,16 +221,16 @@ class Tracker(context: Context) {
 
     /** Writes a backed-up version back to the original location. */
     suspend fun restore(event: ChangeEvent): String = withContext(Dispatchers.IO) {
-        val folder = dao.folder(event.folderId) ?: return@withContext "文件夹不存在"
-        val name = event.backupFile ?: return@withContext "该记录没有备份"
+        val folder = dao.folder(event.folderId) ?: return@withContext "ERR_NO_FOLDER"
+        val name = event.backupFile ?: return@withContext "ERR_NO_BACKUP"
         val src = File(backupDir(folder.id), name)
-        if (!src.exists()) return@withContext "备份文件已丢失"
-        val access = accessFor(folder) ?: return@withContext "Shizuku 未运行或未授权"
+        if (!src.exists()) return@withContext "ERR_BACKUP_LOST"
+        val access = accessFor(folder) ?: return@withContext "ERR_SHIZUKU"
         try {
             src.inputStream().use { i -> access.openWrite(join(folder.path, event.rel)).use { o -> i.copyTo(o) } }
-            "已恢复: ${event.rel}"
+            "RES_RESTORED|${event.rel}"
         } catch (e: Exception) {
-            "恢复失败: ${e.message}"
+            "RES_RESTORE_FAILED|${e.message}"
         }
     }
 

@@ -90,11 +90,11 @@ abstract class TrackDao {
     @Query("UPDATE FileState SET backupFile = NULL, hash = NULL WHERE folderId = :f AND backupFile = :name")
     abstract suspend fun clearStateBackup(f: Long, name: String)
 
-    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN '备份已清除' ELSE note END, backupFile = NULL WHERE folderId = :f")
+    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN 'NOTE_CLEARED' ELSE note END, backupFile = NULL WHERE folderId = :f")
     abstract suspend fun clearEventBackups(f: Long)
     @Query("UPDATE FileState SET backupFile = NULL, hash = NULL WHERE folderId = :f")
     abstract suspend fun clearStateBackups(f: Long)
-    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN '备份已清除' ELSE note END, backupFile = NULL")
+    @Query("UPDATE ChangeEvent SET note = CASE WHEN backupFile IS NOT NULL THEN 'NOTE_CLEARED' ELSE note END, backupFile = NULL")
     abstract suspend fun clearAllEventBackups()
     @Query("UPDATE FileState SET backupFile = NULL, hash = NULL")
     abstract suspend fun clearAllStateBackups()

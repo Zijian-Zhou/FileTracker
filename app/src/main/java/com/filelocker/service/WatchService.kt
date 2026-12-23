@@ -11,6 +11,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.filelocker.R
+import com.filelocker.core.Lang
 import com.filelocker.core.Prefs
 import com.filelocker.core.Realtime
 import com.filelocker.data.Db
@@ -31,13 +33,15 @@ class WatchService : Service() {
         fun stop(c: Context) { c.stopService(Intent(c, WatchService::class.java)) }
     }
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
+
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "文件监控", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH, getString(R.string.ch_name), NotificationManager.IMPORTANCE_LOW))
         ServiceCompat.startForeground(
-            this, ID, notification("实时监控中…"), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+            this, ID, notification(getString(R.string.notif_running)), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         )
         if (job?.isActive != true) {
             job = scope.launch {
@@ -47,7 +51,7 @@ class WatchService : Service() {
                 launch {
                     for (ev in rt.events) {
                         val n = try { tracker.applyRealtime(ev) } catch (e: CancellationException) { throw e } catch (_: Throwable) { 0 }
-                        if (n > 0) { total += n; nm.notify(ID, notification("已记录 $total 条变化 (实时)")) }
+                        if (n > 0) { total += n; nm.notify(ID, notification(getString(R.string.notif_recorded_rt, total))) }
                     }
                 }
                 launch {
@@ -59,7 +63,7 @@ class WatchService : Service() {
                         rt.ensure(dao.enabledFolders())
                         val n = tracker.scanAll()
                         total += n
-                        if (n > 0) nm.notify(ID, notification("已记录 $total 条变化 (最新 +$n)"))
+                        if (n > 0) nm.notify(ID, notification(getString(R.string.notif_recorded, total, n)))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) { /* keep monitoring */ }

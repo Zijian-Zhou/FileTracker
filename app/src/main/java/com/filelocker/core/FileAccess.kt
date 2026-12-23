@@ -46,19 +46,19 @@ class ShizukuAccess(private val svc: IFileService) : FileAccess {
         DataInputStream(BufferedInputStream(ParcelFileDescriptor.AutoCloseInputStream(pfd), 64 * 1024))
             .use { TreeWalker.readScan(it) }
     } catch (e: android.os.RemoteException) {
-        throw IOException("Shizuku 服务异常: ${e.message}", e)
+        throw IOException("ERR_SHIZUKU_SVC|${e.message}", e)
     }
 
     override fun openRead(path: String): InputStream = try {
         ParcelFileDescriptor.AutoCloseInputStream(svc.openRead(path))
     } catch (e: android.os.RemoteException) {
-        throw IOException("Shizuku 服务异常: ${e.message}", e)
+        throw IOException("ERR_SHIZUKU_SVC|${e.message}", e)
     }
 
     override fun openWrite(path: String): OutputStream = try {
         BufferedOutputStream(ParcelFileDescriptor.AutoCloseOutputStream(svc.openWrite(path)))
     } catch (e: android.os.RemoteException) {
-        throw IOException("Shizuku 服务异常: ${e.message}", e)
+        throw IOException("ERR_SHIZUKU_SVC|${e.message}", e)
     }
 
     override fun deleteTemp(path: String) {

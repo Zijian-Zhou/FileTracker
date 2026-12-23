@@ -2,7 +2,11 @@
 
 package com.filelocker.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import com.filelocker.R
+import com.filelocker.core.Msg
+import androidx.compose.ui.res.stringResource
 import android.graphics.BitmapFactory
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
@@ -29,22 +33,22 @@ private sealed interface Preview {
     class None(val reason: String) : Preview
 }
 
-private fun loadPreview(file: File, rel: String, sizeText: String): Preview {
-    if (!file.exists()) return Preview.None("备份文件已丢失")
-    if (file.length() == 0L) return Preview.None("空文件")
+private fun loadPreview(ctx: Context, file: File, rel: String, sizeText: String): Preview {
+    if (!file.exists()) return Preview.None(ctx.getString(R.string.pv_lost))
+    if (file.length() == 0L) return Preview.None(ctx.getString(R.string.pv_empty))
     val ext = rel.substringAfterLast('.', "").lowercase()
     if (ext in setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
         val sample = (maxOf(bounds.outWidth, bounds.outHeight) / 1600).coerceAtLeast(1)
         val bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-        return if (bmp != null) Preview.Img(bmp) else Preview.None("无法解码图片")
+        return if (bmp != null) Preview.Img(bmp) else Preview.None(ctx.getString(R.string.pv_decode))
     }
     val buf = ByteArray(64 * 1024)
     val n = file.inputStream().use { it.read(buf) }.coerceAtLeast(0)
-    if ((0 until minOf(n, 8192)).any { buf[it] == 0.toByte() }) return Preview.None("二进制文件，无法预览($sizeText)，可用其他应用打开")
+    if ((0 until minOf(n, 8192)).any { buf[it] == 0.toByte() }) return Preview.None(ctx.getString(R.string.pv_binary, sizeText))
     val text = String(buf, 0, n, Charsets.UTF_8)
-    return Preview.Text(if (file.length() > n) text + "\n…(仅显示前 64KB)" else text)
+    return Preview.Text(if (file.length() > n) text + "\n" + ctx.getString(R.string.pv_truncated) else text)
 }
 
 @Composable
@@ -53,8 +57,8 @@ fun BackupViewer(file: File, rel: String, onOpenExternal: () -> Unit, onClose: (
     var preview by remember(file) { mutableStateOf<Preview?>(null) }
     LaunchedEffect(file) {
         preview = withContext(Dispatchers.IO) {
-            runCatching { loadPreview(file, rel, Formatter.formatFileSize(ctx, file.length())) }
-                .getOrElse { Preview.None("读取失败: ${it.message}") }
+            runCatching { loadPreview(ctx, file, rel, Formatter.formatFileSize(ctx, file.length())) }
+                .getOrElse { Preview.None(Msg.text(ctx, ctx.getString(R.string.pv_failed, Msg.text(ctx, it.message)))) }
         }
     }
     AlertDialog(
@@ -70,7 +74,7 @@ fun BackupViewer(file: File, rel: String, onOpenExternal: () -> Unit, onClose: (
                 is Preview.None -> Text(p.reason)
             }
         },
-        confirmButton = { TextButton(onClick = onOpenExternal) { Text("用其他应用打开") } },
-        dismissButton = { TextButton(onClick = onClose) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onOpenExternal) { Text(stringResource(R.string.open_external)) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
     )
 }

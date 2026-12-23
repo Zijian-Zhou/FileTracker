@@ -16,7 +16,7 @@ data class Entry(val rel: String, val isDir: Boolean, val size: Long, val mtime:
  */
 object TreeWalker {
     fun walk(root: File, emit: (Entry) -> Unit) {
-        if (!root.isDirectory) throw FileNotFoundException("不是目录或不存在: ${root.path}")
+        if (!root.isDirectory) throw FileNotFoundException("ERR_NOT_DIR|${root.path}")
         rec(root, "", emit)
     }
 
@@ -24,7 +24,7 @@ object TreeWalker {
         val children = dir.listFiles()
         if (children == null) {
             if (!dir.exists()) return // vanished during the scan
-            throw IOException("无法列出目录(权限?): ${dir.path}")
+            throw IOException("ERR_CANT_LIST|${dir.path}")
         }
         for (f in children) {
             if (Files.isSymbolicLink(f.toPath())) continue
@@ -68,7 +68,7 @@ object TreeWalker {
                 }
                 2 -> throw IOException(inp.readUTF())
                 0 -> return list
-                else -> throw IOException("扫描数据损坏")
+                else -> throw IOException("ERR_CORRUPT")
             }
         }
     }
