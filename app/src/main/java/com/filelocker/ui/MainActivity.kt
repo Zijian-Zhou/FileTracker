@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,11 +50,26 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+object ThemeController {
+    /** 0 = follow system, 1 = light, 2 = dark */
+    var mode by mutableStateOf(0)
+
+    fun set(ctx: android.content.Context, m: Int) { mode = m; Prefs.setThemeMode(ctx, m) }
+    fun label(m: Int = mode) = when (m) { 1 -> "浅色"; 2 -> "深色"; else -> "跟随系统" }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeController.mode = Prefs.themeMode(this)
         setContent {
-            MaterialTheme { Surface(Modifier.fillMaxSize()) { Root() } }
+            val dark = when (ThemeController.mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+            val scheme = when {
+                Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)
+                dark -> darkColorScheme()
+                else -> lightColorScheme()
+            }
+            MaterialTheme(colorScheme = scheme) { Surface(Modifier.fillMaxSize()) { Root() } }
         }
     }
 
@@ -101,7 +117,17 @@ fun HomeScreen(vm: MainVM, snack: SnackbarHostState, openHistory: (Long) -> Unit
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("FileLocker 文件追踪") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("FileLocker 文件追踪") },
+                actions = {
+                    TextButton(onClick = {
+                        // cycle: system -> light -> dark
+                        ThemeController.set(ctx, (ThemeController.mode + 1) % 3)
+                    }) { Text(ThemeController.label()) }
+                },
+            )
+        },
         snackbarHost = { SnackbarHost(snack) },
         floatingActionButton = { FloatingActionButton(onClick = { showAdd = true }) { Icon(Icons.Default.Add, "添加") } },
     ) { pad ->
@@ -246,6 +272,12 @@ fun SettingsDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(interval, { interval = it.filter(Char::isDigit) }, label = { Text("扫描间隔(秒, ≥5)") }, singleLine = true)
                 OutlinedTextField(maxMb, { maxMb = it.filter(Char::isDigit) }, label = { Text("单文件备份上限(MB)") }, singleLine = true)
+                Text("主题", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0..2).forEach { m ->
+                        FilterChip(ThemeController.mode == m, { ThemeController.set(ctx, m) }, label = { Text(ThemeController.label(m)) })
+                    }
+                }
                 Text("备份保存在: ${Prefs.backupRoot(ctx).path}", style = MaterialTheme.typography.bodySmall)
             }
         },

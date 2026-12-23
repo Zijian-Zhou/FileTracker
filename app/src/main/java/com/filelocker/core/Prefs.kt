@@ -9,6 +9,10 @@ object Prefs {
     fun monitoring(c: Context) = sp(c).getBoolean("monitoring", false)
     fun setMonitoring(c: Context, v: Boolean) = sp(c).edit().putBoolean("monitoring", v).apply()
 
+    /** 0 = follow system, 1 = light, 2 = dark */
+    fun themeMode(c: Context) = sp(c).getInt("theme", 0)
+    fun setThemeMode(c: Context, v: Int) = sp(c).edit().putInt("theme", v).apply()
+
     fun intervalSec(c: Context) = sp(c).getInt("interval", 30)
     fun setIntervalSec(c: Context, v: Int) = sp(c).edit().putInt("interval", v.coerceAtLeast(5)).apply()
 
